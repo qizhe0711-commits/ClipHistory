@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# PyInstaller 构建产物
+build/
+dist/
+
+# 数据库文件（用户数据，不提交）
+*.db
+*.sqlite
+
+# 日志文件
+*.log
+
+# Claude 本地设置（含敏感信息）
+.claude/settings.local.json
+
+# 打包压缩文件
+*.zip
+
+# VS Code 本地配置
+.vscode/

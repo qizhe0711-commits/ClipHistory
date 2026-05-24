@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"d:\\Naive\\粘贴板\\scripts\\update_devlog.py\""
+          }
+        ]
+      }
+    ]
+  }
+}
