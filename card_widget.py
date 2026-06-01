@@ -4,11 +4,17 @@ from datetime import datetime
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QSizePolicy
 )
-from PyQt6.QtCore import pyqtSignal, Qt, QTimer, QPropertyAnimation, QEasingCurve
+from PyQt6.QtCore import pyqtSignal, Qt, QTimer, QPropertyAnimation, QEasingCurve, QSize
 from PyQt6.QtGui import QPixmap, QImage
 
 _MAX_THUMB_W = 120
 _MAX_THUMB_H = 80
+
+
+class _PreviewLabel(QLabel):
+    # word-wrap 预览标签：最小宽度返回 0，避免无空格长串（如 base64）撑宽卡片/容器
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
 
 
 def _format_time(iso: str) -> str:
@@ -66,8 +72,8 @@ class CardWidget(QFrame):
 
         self._time_label = QLabel(_format_time(self._item["created_at"]))
         self._time_label.setObjectName("CardTime")
+        self._time_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bottom.addWidget(self._time_label)
-        bottom.addStretch()
 
         # "已复制" 提示（初始隐藏）
         self._toast = QLabel("✓ 已复制")
@@ -80,6 +86,7 @@ class CardWidget(QFrame):
         self._pin_btn.setObjectName("CardBtn")
         self._pin_btn.setToolTip("置顶" if not self._is_pinned else "取消置顶")
         self._pin_btn.clicked.connect(lambda: self.pin_requested.emit(self._item_id))
+        self._pin_btn.setFixedSize(24, 24)
         bottom.addWidget(self._pin_btn)
 
         # 删除按钮
@@ -91,6 +98,7 @@ class CardWidget(QFrame):
             "#CardBtn:hover { background-color: #FDEAEA; color: #E74C3C; }"
         )
         del_btn.clicked.connect(lambda: self.delete_requested.emit(self._item_id))
+        del_btn.setFixedSize(24, 24)
         bottom.addWidget(del_btn)
 
         outer.addLayout(bottom)
@@ -104,7 +112,7 @@ class CardWidget(QFrame):
                 preview = ""
         preview = preview[:300]
 
-        label = QLabel(preview)
+        label = _PreviewLabel(preview)
         label.setObjectName("CardPreview")
         label.setWordWrap(True)
         label.setMaximumHeight(48)  # ~2 行

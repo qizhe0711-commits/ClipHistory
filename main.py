@@ -18,9 +18,11 @@ logging.basicConfig(
     encoding="utf-8",
 )
 
+
 def _excepthook(exc_type, exc_value, exc_tb):
     msg = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
     logging.critical("UNHANDLED EXCEPTION:\n%s", msg)
+
 
 sys.excepthook = _excepthook
 
@@ -39,7 +41,6 @@ def _load_icon() -> QIcon:
     ico = os.path.join(os.path.dirname(__file__), "resources", "icon.ico")
     if os.path.exists(ico):
         return QIcon(ico)
-    # 回退：使用内置空白图标
     from PyQt6.QtGui import QPixmap, QPainter, QColor
     pm = QPixmap(32, 32)
     pm.fill(QColor("#4A9EE6"))
@@ -48,7 +49,6 @@ def _load_icon() -> QIcon:
 
 def main() -> None:
     logging.info("ClipHistory starting")
-    # 防止重复启动
     _lock_or_exit()
 
     app = QApplication(sys.argv)
@@ -59,10 +59,8 @@ def main() -> None:
     settings = Settings()
     db = Database()
 
-    # 启动时清理过期记录
     db.cleanup_expired(settings.get("retention_days"))
 
-    # 每小时自动清理
     cleanup_timer = QTimer()
     cleanup_timer.setInterval(3600 * 1000)
     cleanup_timer.timeout.connect(
@@ -78,8 +76,8 @@ def main() -> None:
 
     monitor.start()
     logging.info("Monitor started, entering event loop")
+    window.show_and_focus()
 
-    # 开机自启同步（如果已启用，确保注册表条目存在）
     if settings.get("autostart"):
         from main_window import _set_autostart
         _set_autostart(True)
@@ -100,7 +98,6 @@ def _lock_or_exit() -> None:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.bind(("127.0.0.1", 19527))
         s.listen(1)
-        # 保持引用，防止 GC 关闭 socket
         main.__dict__["_lock_socket"] = s
     except OSError:
         print("ClipHistory 已在运行")

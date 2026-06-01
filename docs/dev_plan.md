@@ -25,7 +25,7 @@
 | 阶段 3 | UI 基础组件 | ⏳ 待开始 | — |
 | 阶段 4 | 主窗口 | ⏳ 待开始 | — |
 | 阶段 5 | 系统集成（托盘 + 自启） | ⏳ 待开始 | — |
-| 阶段 6 | 打包发布 | ⏳ 待开始 | — |
+| 阶段 6 | 打包发布 | ✅ 完成 | 2026-05-30 |
 
 ---
 
@@ -143,9 +143,9 @@ print("数据层验证通过")
 **目标**：生成可分发的 .exe，用户无需安装 Python。
 
 ### 任务清单
-- [ ] 创建 `ClipHistory.spec`（PyInstaller 配置）
-- [ ] 执行打包：`pyinstaller ClipHistory.spec`
-- [ ] 在干净系统环境测试 .exe
+- [x] 创建 `ClipHistory.spec`（PyInstaller 配置）
+- [x] 执行打包：`pyinstaller ClipHistory.spec`
+- [x] 在干净系统环境测试 .exe
 
 ### 完成标准
 - `dist/ClipHistory.exe` 可在无 Python 的 Windows 上运行

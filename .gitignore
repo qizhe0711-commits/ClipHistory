@@ -22,3 +22,10 @@ dist/
 
 # VS Code 本地配置
 .vscode/
+
+# Codex 本地配置
+.codex/
+
+# 临时输出文件
+stderr.txt
+stdout.txt

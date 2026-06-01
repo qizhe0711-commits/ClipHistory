@@ -2,15 +2,28 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QLineEdit, QScrollArea, QFrame, QRadioButton, QCheckBox,
-    QButtonGroup, QMessageBox, QSizePolicy, QSpacerItem
+    QButtonGroup, QMessageBox, QSizePolicy, QSpacerItem, QApplication
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QPoint, QRect, QEvent
+from PyQt6.QtGui import QGuiApplication, QCursor
 
 from database import Database
 from settings import Settings
 from card_widget import CardWidget
 from clipboard_monitor import ClipboardMonitor
+
+_RESIZE_MARGIN = 12
+
+_CURSOR_MAP = {
+    "left":        Qt.CursorShape.SizeHorCursor,
+    "right":       Qt.CursorShape.SizeHorCursor,
+    "top":         Qt.CursorShape.SizeVerCursor,
+    "bottom":      Qt.CursorShape.SizeVerCursor,
+    "topleft":     Qt.CursorShape.SizeFDiagCursor,
+    "bottomright": Qt.CursorShape.SizeFDiagCursor,
+    "topright":    Qt.CursorShape.SizeBDiagCursor,
+    "bottomleft":  Qt.CursorShape.SizeBDiagCursor,
+}
 
 
 class MainWindow(QWidget):
@@ -22,6 +35,8 @@ class MainWindow(QWidget):
         self._monitor = monitor
         self._cards: dict[int, CardWidget] = {}   # item_id → widget
         self._settings_visible = False
+        self._resize_cursor_on = False
+        self._resize_cursor_shape = None
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -30,9 +45,14 @@ class MainWindow(QWidget):
 
         self._build_ui()
         self.refresh()
+        self._restore_geometry()
+
 
         # 新记录到来时刷新
         self._monitor.new_item.connect(self._on_new_item)
+
+        # 应用级事件过滤器：在子控件处理前拦截边缘缩放
+        QApplication.instance().installEventFilter(self)
 
     # ── 构建 UI ────────────────────────────────────────────────────────────
 
@@ -47,6 +67,7 @@ class MainWindow(QWidget):
             Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setMouseTracking(True)
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -68,6 +89,8 @@ class MainWindow(QWidget):
         self._settings_panel = self._build_settings_panel()
         self._settings_panel.setVisible(False)
         root.addWidget(self._settings_panel)
+
+        self._enable_tracking(self)
 
     def _build_topbar(self) -> QWidget:
         bar = QWidget()
@@ -94,7 +117,7 @@ class MainWindow(QWidget):
         close_btn.setObjectName("TopButton")
         close_btn.setToolTip("最小化到托盘")
         close_btn.setFixedSize(32, 32)
-        close_btn.clicked.connect(self.hide)
+        close_btn.clicked.connect(self.close)
         layout.addWidget(close_btn)
 
         return bar
@@ -213,6 +236,7 @@ class MainWindow(QWidget):
         card.delete_requested.connect(self._on_delete)
         card.pin_requested.connect(self._on_toggle_pin)
         self._cards[item["id"]] = card
+        self._enable_tracking(card)
         return card
 
     # ── 信号处理 ──────────────────────────────────────────────────────────
@@ -265,8 +289,8 @@ class MainWindow(QWidget):
     def _toggle_settings(self) -> None:
         self._settings_visible = not self._settings_visible
         self._settings_panel.setVisible(self._settings_visible)
-        # 调整窗口宽度
-        w = 380 + (180 if self._settings_visible else 0)
+        base_w = self._settings.get("window_width")
+        w = base_w + (180 if self._settings_visible else 0)
         self.resize(w, self.height())
 
     def _on_days_changed(self, checked: bool, days: int) -> None:
@@ -294,24 +318,160 @@ class MainWindow(QWidget):
 
     def show_and_focus(self) -> None:
         self.show()
+        self._enable_rounded_corners()
         self.raise_()
         self.activateWindow()
 
+    def _enable_rounded_corners(self) -> None:
+        # Win11 DWM 原生圆角：合成器级裁剪，自带抗锯齿，自动裁掉顶栏/容器等子控件方角
+        try:
+            import ctypes
+            from ctypes import wintypes
+            DWMWA_WINDOW_CORNER_PREFERENCE = 33
+            DWMWCP_ROUND = 2
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                wintypes.HWND(int(self.winId())),
+                ctypes.c_uint(DWMWA_WINDOW_CORNER_PREFERENCE),
+                ctypes.byref(ctypes.c_int(DWMWCP_ROUND)),
+                ctypes.sizeof(ctypes.c_int),
+            )
+        except Exception:
+            pass  # 非 Win11 或调用失败时静默降级为方角
+
     def closeEvent(self, event) -> None:
+        self._save_geometry()
         event.ignore()
         self.hide()
 
-    # ── 拖动无标题栏窗口 ──────────────────────────────────────────────────
+    def _restore_geometry(self) -> None:
+        """恢复上次保存的窗口位置和尺寸，验证屏幕有效性"""
+        x = self._settings.get("window_x")
+        y = self._settings.get("window_y")
+        w = self._settings.get("window_width")
+        h = self._settings.get("window_height")
+
+        screens = QGuiApplication.screens()
+        on_screen = x is not None and y is not None and any(
+            screen.availableGeometry().intersects(QRect(x, y, w, h))
+            for screen in screens
+        )
+
+        if on_screen:
+            self.setGeometry(x, y, w, h)
+        else:
+            self.resize(w, h)
+
+    def _save_geometry(self) -> None:
+        """保存当前窗口位置和基础宽度（不含设置面板）"""
+        geo = self.geometry()
+        base_w = geo.width()
+        if self._settings_visible:
+            base_w -= 180
+        base_w = max(base_w, self.minimumWidth())
+        self._settings.set("window_x", geo.x())
+        self._settings.set("window_y", geo.y())
+        self._settings.set("window_width", base_w)
+        self._settings.set("window_height", geo.height())
+
+    # ── 窗口拖动与边缘拉伸 ──────────────────────────────────────────────────
+
+    def _enable_tracking(self, widget: QWidget) -> None:
+        # 给 widget 及其所有子控件开启鼠标跟踪，使无按键悬停也能产生 MouseMove
+        widget.setMouseTracking(True)
+        for child in widget.findChildren(QWidget):
+            child.setMouseTracking(True)
+
+    def _get_resize_edge(self, pos: QPoint) -> str | None:
+        m = _RESIZE_MARGIN
+        r = self.rect()
+        left = pos.x() <= m
+        right = pos.x() >= r.width() - m
+        top = pos.y() <= m
+        bottom = pos.y() >= r.height() - m
+
+        if top and left:
+            return "topleft"
+        if top and right:
+            return "topright"
+        if bottom and left:
+            return "bottomleft"
+        if bottom and right:
+            return "bottomright"
+        if left:
+            return "left"
+        if right:
+            return "right"
+        if top:
+            return "top"
+        if bottom:
+            return "bottom"
+        return None
+
+    def _edge_to_qt_edges(self, edge: str):
+        E = Qt.Edge
+        return {
+            "left":        E.LeftEdge,
+            "right":       E.RightEdge,
+            "top":         E.TopEdge,
+            "bottom":      E.BottomEdge,
+            "topleft":     E.TopEdge | E.LeftEdge,
+            "topright":    E.TopEdge | E.RightEdge,
+            "bottomleft":  E.BottomEdge | E.LeftEdge,
+            "bottomright": E.BottomEdge | E.RightEdge,
+        }[edge]
+
+    def eventFilter(self, obj, event) -> bool:
+        # 在子控件处理之前拦截边缘鼠标事件，实现整窗任意边缘缩放
+        et = event.type()
+        if (et == QEvent.Type.MouseButtonPress and self.isVisible()
+                and QApplication.activeModalWidget() is None):
+            pos = self.mapFromGlobal(event.globalPosition().toPoint())
+            if self.rect().contains(pos) and event.button() == Qt.MouseButton.LeftButton:
+                edge = self._get_resize_edge(pos)
+                if edge:
+                    self._clear_resize_cursor()
+                    win = self.windowHandle()
+                    if win:
+                        win.startSystemResize(self._edge_to_qt_edges(edge))
+                    return True
+        elif (et == QEvent.Type.MouseMove and self.isVisible()
+                and QApplication.activeModalWidget() is None and not event.buttons()):
+            pos = self.mapFromGlobal(event.globalPosition().toPoint())
+            edge = self._get_resize_edge(pos) if self.rect().contains(pos) else None
+            self._update_resize_cursor(edge)
+        return super().eventFilter(obj, event)
+
+    def _update_resize_cursor(self, edge: str | None) -> None:
+        # 用全局覆盖光标，盖住卡片等子控件自带的光标
+        shape = _CURSOR_MAP.get(edge)
+        if shape is None:
+            self._clear_resize_cursor()
+            return
+        if not self._resize_cursor_on:
+            QApplication.setOverrideCursor(QCursor(shape))
+            self._resize_cursor_on = True
+            self._resize_cursor_shape = shape
+        elif self._resize_cursor_shape != shape:
+            QApplication.changeOverrideCursor(QCursor(shape))
+            self._resize_cursor_shape = shape
+
+    def _clear_resize_cursor(self) -> None:
+        if self._resize_cursor_on:
+            QApplication.restoreOverrideCursor()
+            self._resize_cursor_on = False
+            self._resize_cursor_shape = None
 
     def mousePressEvent(self, event) -> None:
+        # 非边缘区域（如顶栏空白）按下时拖动窗口；边缘缩放由 eventFilter 处理
         if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            win = self.windowHandle()
+            if win:
+                win.startSystemMove()
         super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:
-        if event.buttons() & Qt.MouseButton.LeftButton and hasattr(self, "_drag_pos"):
-            self.move(event.globalPosition().toPoint() - self._drag_pos)
-        super().mouseMoveEvent(event)
+    def leaveEvent(self, event) -> None:
+        self._clear_resize_cursor()
+        super().leaveEvent(event)
 
 
 # ── 开机自启辅助 ───────────────────────────────────────────────────────────

@@ -10,6 +10,10 @@ CONFIG_PATH = os.path.join(APPDATA_DIR, "config.json")
 DEFAULTS = {
     "retention_days": 3,
     "autostart": False,
+    "window_x": None,
+    "window_y": None,
+    "window_width": 380,
+    "window_height": 600,
 }
 
 

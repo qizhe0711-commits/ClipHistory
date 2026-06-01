@@ -127,10 +127,10 @@ QScrollBar::sub-line:vertical {
 
 /* ── 卡片操作按钮 ───────────────────── */
 #CardBtn {
-    background-color: transparent;
-    border: none;
+    background-color: #EBF4FF;
+    border: 1px solid #D6E8F7;
     border-radius: 4px;
-    color: #B8D4ED;
+    color: #7F8C9A;
     font-size: 15px;
     padding: 2px 4px;
     min-width: 24px;
@@ -139,15 +139,25 @@ QScrollBar::sub-line:vertical {
     max-height: 24px;
 }
 #CardBtn:hover {
-    background-color: #E3F0FF;
+    background-color: #D6E8F7;
     color: #4A9EE6;
+    border-color: #4A9EE6;
 }
 #CardBtnDelete:hover {
     background-color: #FDEAEA;
     color: #E74C3C;
 }
 #CardBtnPinActive {
+    background-color: #E3F0FF;
+    border: 1px solid #B8D4ED;
+    border-radius: 4px;
     color: #1A73C8;
+    font-size: 15px;
+    padding: 2px 4px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
 }
 
 /* ── "已复制"提示 ───────────────────── */
@@ -233,7 +243,12 @@ QCheckBox::indicator:unchecked {
     border-color: #E74C3C;
 }
 
-/* ── 空状态提示 ─��───────────────────── */
+/* ── 缩放手柄 ───────────────────────── */
+QSizeGrip {
+    background: transparent;
+}
+
+/* ── 空状态提示 ─────────────────────── */
 #EmptyLabel {
     color: #B8D4ED;
     font-size: 14px;
